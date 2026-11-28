@@ -175,6 +175,10 @@ export function createAntigravityAuthV2(
 			});
 
 			void ctx.session.hook("http.response", async (event) => {
+				// The session fallback below would otherwise claim another provider's
+				// response in a session that used Antigravity before, and book that
+				// provider's limit against the Antigravity account.
+				if (event.model.providerID !== settings.providerID) return;
 				const sessionID = String(event.sessionID);
 				const meta =
 					metaByRequest.get(event.request) ?? metaBySession.get(sessionID);
@@ -243,6 +247,7 @@ export function createAntigravityAuthV2(
 			});
 
 			void ctx.session.hook("retry", (event) => {
+				if (event.model.providerID !== settings.providerID) return;
 				const sessionID = String(event.sessionID);
 				const state = retryBySession.get(sessionID);
 				// Errors the adapter did not see keep opencode's own decision.

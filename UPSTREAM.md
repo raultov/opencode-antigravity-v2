@@ -186,6 +186,39 @@ If the refusal is deliberate, working around it may breach the backend's terms o
 the account at risk. A 429 that names no wait is still never retried (0.4.1), in case the backend
 starts refusing other text.
 
+## 7. Gemini CLI quota is closed to individual accounts
+
+For Gemini, the upstream falls back to Gemini CLI quota (`cloudcode-pa.googleapis.com` with the
+Gemini CLI headers) whenever the account is rate-limited on Antigravity quota.
+`resolveHeaderRoutingDecision` sets `allowQuotaFallback: family === "gemini"` and never reads the
+`quota_fallback` setting its own config schema declares (default `false`).
+
+Google no longer serves that client to individual accounts. `loadCodeAssist` with the Gemini CLI
+identity lists the free tier as ineligible (verified on 2026-11-28):
+
+```
+{"allowedTiers":[{"id":"standard-tier","name":"Gemini Code Assist",…,"userDefinedCloudaicompanionProject":true}],
+ "ineligibleTiers":[{"reasonCode":"UNSUPPORTED_CLIENT",
+   "reasonMessage":"This client is no longer supported for Gemini Code Assist for individuals. To continue using Gemini, please migrate to the Antigravity suite of products: https://antigravity.google",
+   "tierId":"free-tier"}]}
+```
+
+and generation on that path answers 403 whether the project is `rising-fact-p41fc` or the
+account's managed `aicode-consumers`:
+
+```
+POST /v1internal:generateContent  (model gemini-3.8-flash-preview, Gemini CLI headers)
+→ 403 PERMISSION_DENIED "You do not have a valid license of this product. … (#3501)"
+  ErrorInfo reason SUBSCRIPTION_REQUIRED, domain cloudaicompanion.googleapis.com
+```
+
+So once an account's Antigravity quota runs out (a weekly limit can be days away), every
+following Gemini request gets this 403 instead of the quota error and its reset time.
+
+**Proposed fix (done in the V2 adapter):** honour `quota_fallback` in the routing decision. The
+adapter only falls back when it is `true`; otherwise it fails with the reset time. The V1
+entrypoint runs the upstream fetch unchanged and still falls back.
+
 ## Not a factor
 
 Verified not to matter for Argon access, so no change is needed for them:

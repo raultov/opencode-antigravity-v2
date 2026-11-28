@@ -346,6 +346,50 @@ describe("AntigravityAuthV2", () => {
 		}
 	});
 
+	test("leaves another provider's responses and retries alone in a session it served", async () => {
+		managerStubMarks = 0;
+		const { hooks, ctx, plugin } = setup();
+		await plugin.setup(ctx);
+
+		await hooks.get("http.request")?.({
+			sessionID: "s1",
+			model: { providerID: "google", id: "gemini-3.8-flash" },
+			request: new Request(URL),
+		});
+
+		// The same session switched to OpenCode Go and hit its monthly limit.
+		const response = new Response(
+			JSON.stringify({
+				type: "error",
+				error: {
+					type: "GoUsageLimitError",
+					message:
+						"OpenCode Go usage limit reached (monthly, resets in 10d 3h).",
+				},
+			}),
+			{ status: 429, headers: { "retry-after": "877000" } },
+		);
+		const foreign = {
+			sessionID: "s1",
+			model: { providerID: "opencode-go", id: "gemini-3.8-flash" },
+			request: new Request("https://opencode.ai/zen/go/v1/chat/completions"),
+			response,
+		};
+		await hooks.get("http.response")?.(foreign);
+		expect(managerStubMarks).toBe(0);
+		expect(foreign.response).toBe(response);
+
+		const retry = {
+			sessionID: "s1",
+			model: { providerID: "opencode-go", id: "gemini-3.8-flash" },
+			error: {},
+			attempt: 1,
+			decision: OPENCODE_DEFAULT_DECISION(),
+		};
+		await hooks.get("retry")?.(retry);
+		expect(retry.decision).toEqual(OPENCODE_DEFAULT_DECISION());
+	});
+
 	test("clears retry state after a successful response", async () => {
 		const { hooks, ctx, plugin } = setup();
 		await plugin.setup(ctx);

@@ -82,6 +82,7 @@ These apply to the V2 adapter.
 | `account_selection_strategy`    | `"sticky"` | Upstream account selection strategy.                               |
 | `max_rate_limit_wait_seconds`   | `300`      | How long a request waits for a free account before failing.        |
 | `cli_first`                     | `false`    | Prefer Gemini CLI quota over Antigravity quota for Gemini models.  |
+| `quota_fallback`                | `false`    | Use Gemini CLI quota once Antigravity quota runs out (see below).  |
 | `pid_offset_enabled`            | `false`    | Upstream per-account project offset behaviour.                     |
 
 ## Gemini 4 Argon
@@ -163,6 +164,20 @@ mark the account rate-limited (which would otherwise push the next request onto 
 where an account without a Gemini Code Assist licence gets `403 SUBSCRIPTION_REQUIRED`). The error
 shown in opencode carries a note saying so. See `UPSTREAM.md` §6 for the one cause identified so
 far.
+
+When an account's Antigravity quota does run out, the next Gemini request fails straight away
+with the time until it resets. It does not fall back to Gemini CLI quota: Google no longer serves
+the Gemini CLI client to individual accounts, so that fallback only ever turned the quota error
+into `403 SUBSCRIPTION_REQUIRED` ("You do not have a valid license of this product"). Accounts
+with a Gemini Code Assist licence can turn it back on with `quota_fallback: true`. See
+`UPSTREAM.md` §7.
+
+Only responses and retries of the managed provider are read. Before 0.4.3, a session that had
+used Antigravity and then switched to another provider had that provider's errors booked against
+the Antigravity account: an OpenCode Go monthly limit ("resets in 10d 3h") locked the account out
+of Gemini for ten days while its Antigravity quota was untouched. Such a stale lock clears on its
+own at the stored time, or by removing the `gemini-antigravity:*` entries from
+`rateLimitResetTimes` in `~/.config/opencode/antigravity-accounts.json` with opencode closed.
 
 ## System prompt
 

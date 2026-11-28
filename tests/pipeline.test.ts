@@ -10,6 +10,7 @@ import {
 import {
 	buildManagedRequest,
 	endpointFor,
+	formatWait,
 	type ManagerLike,
 	type PipelineDeps,
 	type PipelineSettings,
@@ -29,6 +30,7 @@ const SETTINGS: PipelineSettings = {
 	pidOffsetEnabled: false,
 	maxWaitMs: 300_000,
 	cliFirst: false,
+	quotaFallback: false,
 };
 
 const URL =
@@ -468,10 +470,8 @@ describe("buildManagedRequest", () => {
 	});
 
 	test("waits out a busy pool and then selects", async () => {
-		// Each round tries the preferred quota style and then the fallback, so two
-		// empty results buy one wait before the account turns up.
 		const d = deps({
-			loadManager: async () => manager([null, null, null, account]),
+			loadManager: async () => manager([null, account]),
 		});
 		const built = await buildManagedRequest(
 			new Request(URL, { method: "POST", body: "{}" }),
@@ -494,7 +494,42 @@ describe("buildManagedRequest", () => {
 				d,
 				SETTINGS,
 			),
-		).rejects.toThrow("rate-limited or over quota");
+		).rejects.toThrow(
+			"rate-limited or over quota for gemini. Quota resets in 11d 13h.",
+		);
+	});
+
+	/** A pool whose only account is out of Antigravity quota but not Gemini CLI quota. */
+	function antigravityExhausted(): ManagerLike {
+		return {
+			...manager([]),
+			getCurrentOrNextForFamily: (_family, _model, _strategy, headerStyle) =>
+				headerStyle === "gemini-cli" ? account : null,
+			getMinWaitTimeForFamily: () => 5 * 86_400_000,
+		};
+	}
+
+	test("does not fall back to Gemini CLI quota by default", async () => {
+		const d = deps({ loadManager: async () => antigravityExhausted() });
+		expect(
+			buildManagedRequest(
+				new Request(URL, { method: "POST", body: "{}" }),
+				d,
+				SETTINGS,
+			),
+		).rejects.toThrow("Quota resets in 5d 0h.");
+		expect(d.prepared).toHaveLength(0);
+	});
+
+	test("falls back to Gemini CLI quota when quota_fallback is on", async () => {
+		const d = deps({ loadManager: async () => antigravityExhausted() });
+		const built = await buildManagedRequest(
+			new Request(URL, { method: "POST", body: "{}" }),
+			d,
+			{ ...SETTINGS, quotaFallback: true },
+		);
+		expect(built?.meta.headerStyle).toBe("gemini-cli");
+		expect(d.prepared[0]?.[5]).toBe("gemini-cli");
 	});
 
 	test("spends Gemini CLI quota from its production endpoint", async () => {
@@ -517,6 +552,17 @@ describe("settingsFrom", () => {
 		expect(settings.accountSelectionStrategy).toBe("hybrid");
 		expect(settings.providerID).toBe("google");
 		expect(settings.maxWaitMs).toBe(300_000);
+		expect(settings.quotaFallback).toBe(false);
+		expect(settingsFrom({ quota_fallback: true }).quotaFallback).toBe(true);
+	});
+});
+
+describe("formatWait", () => {
+	test("rounds a wait to its two largest units", () => {
+		expect(formatWait(30_000)).toBe("30s");
+		expect(formatWait(4 * 60_000 + 10_000)).toBe("4m");
+		expect(formatWait(2 * 3_600_000 + 10 * 60_000)).toBe("2h 10m");
+		expect(formatWait(5 * 86_400_000 + 3 * 3_600_000)).toBe("5d 3h");
 	});
 });
 

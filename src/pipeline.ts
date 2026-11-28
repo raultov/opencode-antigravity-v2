@@ -110,6 +110,7 @@ export type PipelineSettings = {
 	pidOffsetEnabled: boolean;
 	maxWaitMs: number;
 	cliFirst: boolean;
+	quotaFallback: boolean;
 };
 
 /** Settings derived from the plugin options merged over the upstream config. */
@@ -127,7 +128,20 @@ export function settingsFrom(
 		pidOffsetEnabled: Boolean(options.pid_offset_enabled),
 		maxWaitMs: (options.max_rate_limit_wait_seconds ?? 300) * 1000,
 		cliFirst: Boolean(options.cli_first),
+		quotaFallback: Boolean(options.quota_fallback),
 	};
+}
+
+/** A wait as `5d 3h`, `2h 10m`, `4m` or `30s`: coarse enough to read at a glance. */
+export function formatWait(ms: number): string {
+	const seconds = Math.ceil(ms / 1000);
+	const days = Math.floor(seconds / 86_400);
+	const hours = Math.floor((seconds % 86_400) / 3_600);
+	const minutes = Math.floor((seconds % 3_600) / 60);
+	if (days > 0) return `${days}d ${hours}h`;
+	if (hours > 0) return `${hours}h ${minutes}m`;
+	if (minutes > 0) return `${minutes}m`;
+	return `${seconds}s`;
 }
 
 /** Everything the response hook needs to transform a response and book quota. */
@@ -221,7 +235,9 @@ export async function buildManagedRequest(
 			settings.softQuotaThresholdPercent,
 			settings.softQuotaCacheTtlMs,
 		);
-		if (!account && routing.allowQuotaFallback) {
+		// Google no longer serves the Gemini CLI client to individual accounts
+		// (403 SUBSCRIPTION_REQUIRED), so its quota is only tried on request.
+		if (!account && routing.allowQuotaFallback && settings.quotaFallback) {
 			account = manager.getCurrentOrNextForFamily(
 				family,
 				model,
@@ -249,8 +265,12 @@ export async function buildManagedRequest(
 				)
 			: manager.getMinWaitTimeForFamily(family, model, headerStyle, true);
 		if (waitMs == null || waitMs <= 0 || deps.now() + waitMs > deadline) {
+			const resets =
+				waitMs != null && waitMs > 0
+					? ` Quota resets in ${formatWait(waitMs)}.`
+					: "";
 			throw new Error(
-				`All ${manager.getAccountCount()} Antigravity account(s) are rate-limited or over quota for ${family}. ` +
+				`All ${manager.getAccountCount()} Antigravity account(s) are rate-limited or over quota for ${family}.${resets} ` +
 					"Add accounts with `opencode auth login` or wait for quota reset.",
 			);
 		}
