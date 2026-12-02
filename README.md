@@ -127,6 +127,25 @@ plus `thinkingLevel` — and gets the same level restoration.
 This fix is V2 only: on V1 the upstream fetch prepares and sends the request itself, so there
 is nothing to rewrite on the way out.
 
+## Gemini 4 and `-latest` ids
+
+opencode lists some Google models under ids the Antigravity backend does not serve; each of them
+answers 404. The adapter sends them under the ones it does:
+
+| opencode id                | Sent as                                                         |
+| -------------------------- | --------------------------------------------------------------- |
+| `gemini-4-neon`            | `gemini-4-neon-<tier>` (`low`, `medium`, `high`, `xhigh`)       |
+| `gemini-4-hydrogen`        | `gemini-4-hydrogen-<tier>` (`low`, `medium`, `high`, `xhigh`)   |
+| `gemini-4-carbon`          | `gemini-4-carbon-<tier>` (`low`, `medium`, `high`)              |
+| `gemini-flash-latest`      | `gemini-3.8-flash`, then its tiered alias (see above)           |
+| `gemini-flash-lite-latest` | `gemini-3.5-flash-lite`                                         |
+| `gemini-pro-latest`        | `gemini-4-hydrogen-tiered-xhigh`                                |
+
+A bare Gemini 4 id takes the tier of the requested thinking level; `minimal` becomes `low`, and no
+level, or one the family is not served at, becomes `high` (the backend's default agent model is
+`gemini-4-neon-high`). The `-latest` targets follow the backend's own catalog (`tieredModelIds`).
+The ids are rewritten before routing, so quota bookkeeping uses the id that is actually sent.
+
 ## Tool schemas
 
 opencode V2 sends function declarations with `parametersJsonSchema`, the field Google's API

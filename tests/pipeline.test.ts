@@ -211,6 +211,37 @@ describe("buildManagedRequest", () => {
 		);
 	});
 
+	test("sends the ids opencode lists under the ones the backend serves", async () => {
+		const d = deps({ prepare: prepareAntigravityRequest });
+		const cases: Array<[string, string | undefined, string]> = [
+			["gemini-4-neon", "low", "gemini-4-neon-low"],
+			["gemini-4-neon", undefined, "gemini-4-neon-high"],
+			["gemini-4-hydrogen", "xhigh", "gemini-4-hydrogen-xhigh"],
+			["gemini-4-carbon", "medium", "gemini-4-carbon-medium"],
+			["gemini-flash-latest", "high", "gemini-3.8-flash-tiered"],
+			["gemini-flash-lite-latest", "low", "gemini-3.5-flash-lite"],
+			["gemini-pro-latest", "high", "gemini-4-hydrogen-tiered-xhigh"],
+		];
+		for (const [model, thinkingLevel, expected] of cases) {
+			const request = new Request(
+				`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent`,
+				{
+					method: "POST",
+					body: JSON.stringify({
+						contents: [{ role: "user", parts: [{ text: "hi" }] }],
+						generationConfig: thinkingLevel
+							? { thinkingConfig: { thinkingLevel } }
+							: undefined,
+					}),
+				},
+			);
+			const built = await buildManagedRequest(request, d, SETTINGS);
+			const body = JSON.parse((await built?.request.text()) ?? "{}");
+			expect(body.model).toBe(expected);
+			expect(built?.meta.model).toBe(expected.replace(/-tiered$/, ""));
+		}
+	});
+
 	test("leaves tiered Argon ids untouched", async () => {
 		const d = deps();
 		const request = new Request(

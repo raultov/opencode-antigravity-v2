@@ -19,10 +19,31 @@ import { getAntigravityVersion } from "opencode-antigravity-auth/dist/src/consta
 /**
  * Models opencode advertises under an id the Antigravity backend does not
  * serve. Keys are requested ids, values are the backend ids.
+ *
+ * The `-latest` ids follow the backend's own catalog: the flash family's
+ * current model, its flash-lite model, and the tiered Hydrogen it lists for
+ * "pro". `gemini-3.8-flash` is then sent under its tiered alias.
  */
 const MODEL_ALIASES: Record<string, string> = {
 	"gemini-4-argon": "gemini-4-argon-medium",
+	"gemini-flash-latest": "gemini-3.8-flash",
+	"gemini-flash-lite-latest": "gemini-3.5-flash-lite",
+	"gemini-pro-latest": "gemini-4-hydrogen-tiered-xhigh",
 };
+
+/**
+ * Gemini 4 families opencode lists under a bare id, with the thinking tiers
+ * the backend serves them under (`gemini-4-neon-high`). The bare id answers
+ * 404.
+ */
+const GEMINI_4_TIERS: Record<string, readonly string[]> = {
+	"gemini-4-neon": ["low", "medium", "high", "xhigh"],
+	"gemini-4-hydrogen": ["low", "medium", "high", "xhigh"],
+	"gemini-4-carbon": ["low", "medium", "high"],
+};
+
+/** Tier for a bare Gemini 4 id when the request names no level it serves. */
+const GEMINI_4_DEFAULT_TIER = "high";
 
 /**
  * Gemini 3 flash models with a minor version, bare or pinned to a tier
@@ -52,10 +73,22 @@ const CLI_UA_PREFIX = "antigravity/cli/";
 /**
  * Maps a requested model id onto the id the backend serves.
  *
- * Tiered ids (`gemini-4-argon-low|medium|high`) and every other model pass
- * through unchanged.
+ * A bare Gemini 4 id takes the tier of the requested thinking level
+ * (`gemini-4-neon` + `low` → `gemini-4-neon-low`); `minimal` becomes `low`, and
+ * no level or one the family is not served at becomes `high`. Tiered ids
+ * (`gemini-4-neon-medium`) and every other model pass through unchanged.
  */
-export function resolveModelAlias(model: string): string {
+export function resolveModelAlias(
+	model: string,
+	thinkingLevel?: unknown,
+): string {
+	const tiers = GEMINI_4_TIERS[model];
+	if (tiers) {
+		const level =
+			typeof thinkingLevel === "string" ? thinkingLevel.toLowerCase() : "";
+		if (level === "minimal") return `${model}-low`;
+		return `${model}-${tiers.includes(level) ? level : GEMINI_4_DEFAULT_TIER}`;
+	}
 	return MODEL_ALIASES[model] ?? model;
 }
 
@@ -63,10 +96,14 @@ export function resolveModelAlias(model: string): string {
  * Applies `resolveModelAlias` to the model id inside a Generative Language
  * request URL, leaving the rest of the URL untouched.
  */
-export function rewriteModelAliasInUrl(urlString: string): string {
+export function rewriteModelAliasInUrl(
+	urlString: string,
+	thinkingLevel?: unknown,
+): string {
 	return urlString.replace(
 		/\/models\/([^:/?]+)/,
-		(_match, model: string) => `/models/${resolveModelAlias(model)}`,
+		(_match, model: string) =>
+			`/models/${resolveModelAlias(model, thinkingLevel)}`,
 	);
 }
 
@@ -118,15 +155,10 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Reads the thinking level a caller asked for out of a request body.
- *
- * The caller's level is the one from opencode's model options, and request
- * preparation overwrites it with whatever the model id implies, so it has to
- * be captured before the prepared body replaces the original one.
+ * The thinking level a request body names, as written: unlike
+ * `requestedThinkingLevel` it keeps levels only some models serve (`xhigh`).
  */
-export function requestedThinkingLevel(
-	body: string | undefined,
-): string | undefined {
+export function rawThinkingLevel(body: string | undefined): string | undefined {
 	if (!body) return undefined;
 	let parsed: unknown;
 	try {
@@ -140,9 +172,21 @@ export function requestedThinkingLevel(
 	if (!config) return undefined;
 	const thinking = config.thinkingConfig ?? config.thinking_config;
 	if (!isObject(thinking)) return undefined;
-	return normalizeThinkingLevel(
-		thinking.thinkingLevel ?? thinking.thinking_level,
-	);
+	const level = thinking.thinkingLevel ?? thinking.thinking_level;
+	return typeof level === "string" ? level.toLowerCase() : undefined;
+}
+
+/**
+ * Reads the thinking level a caller asked for out of a request body.
+ *
+ * The caller's level is the one from opencode's model options, and request
+ * preparation overwrites it with whatever the model id implies, so it has to
+ * be captured before the prepared body replaces the original one.
+ */
+export function requestedThinkingLevel(
+	body: string | undefined,
+): string | undefined {
+	return normalizeThinkingLevel(rawThinkingLevel(body));
 }
 
 /**

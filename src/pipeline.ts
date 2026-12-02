@@ -11,6 +11,7 @@
 import {
 	applyThinkingTier,
 	cliFingerprint,
+	rawThinkingLevel,
 	requestedThinkingLevel,
 	rewriteModelAliasInUrl,
 } from "./identity.js";
@@ -189,11 +190,17 @@ export async function buildManagedRequest(
 	settings: PipelineSettings,
 	endpointIndex = 0,
 ): Promise<PipelineResult | undefined> {
-	// The backend serves Gemini 4 Argon only under its tiered id, so the model
-	// is rewritten before anything else reads it: routing, quota keys and the
-	// prepared request must all agree on the id that actually goes on the wire.
-	const urlString = rewriteModelAliasInUrl(original.url);
-	if (!isGenerativeLanguageRequest(urlString)) return undefined;
+	if (!isGenerativeLanguageRequest(original.url)) return undefined;
+	const body = await original.clone().text();
+	// The backend serves Gemini 4 models only under tiered ids, and some of the
+	// ids opencode lists under other names, so the model is rewritten before
+	// anything else reads it: routing, quota keys and the prepared request must
+	// all agree on the id that actually goes on the wire. A bare Gemini 4 id
+	// takes its tier from the level the caller asked for.
+	const urlString = rewriteModelAliasInUrl(
+		original.url,
+		rawThinkingLevel(body),
+	);
 	const auth = await deps.readAuth(settings.providerID);
 	if (auth && auth.type !== "oauth") return undefined;
 	const seed = auth?.refresh ? auth : undefined;
@@ -322,7 +329,6 @@ export async function buildManagedRequest(
 		);
 	}
 
-	const body = await original.clone().text();
 	// The native provider always sends its own credential headers (an empty
 	// `x-goog-api-key` when it has no key). Request preparation adds the
 	// account's header for the chosen quota style but keeps unrelated ones, and

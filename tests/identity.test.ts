@@ -9,6 +9,7 @@ import {
 	hasCliUserAgent,
 	migrateFingerprintsToCliUserAgent,
 	normalizeThinkingLevel,
+	rawThinkingLevel,
 	requestedThinkingLevel,
 	resolveModelAlias,
 	rewriteModelAliasInUrl,
@@ -31,13 +32,45 @@ describe("resolveModelAlias", () => {
 		}
 	});
 
+	test("maps the -latest ids onto the models the backend serves for them", () => {
+		expect(resolveModelAlias("gemini-flash-latest")).toBe("gemini-3.8-flash");
+		expect(resolveModelAlias("gemini-flash-lite-latest")).toBe(
+			"gemini-3.5-flash-lite",
+		);
+		expect(resolveModelAlias("gemini-pro-latest")).toBe(
+			"gemini-4-hydrogen-tiered-xhigh",
+		);
+	});
+
+	test("tiers a bare Gemini 4 id by the requested thinking level", () => {
+		expect(resolveModelAlias("gemini-4-neon", "low")).toBe("gemini-4-neon-low");
+		expect(resolveModelAlias("gemini-4-hydrogen", "XHIGH")).toBe(
+			"gemini-4-hydrogen-xhigh",
+		);
+		expect(resolveModelAlias("gemini-4-carbon", "medium")).toBe(
+			"gemini-4-carbon-medium",
+		);
+	});
+
+	test("falls back to the nearest tier a Gemini 4 family is served at", () => {
+		expect(resolveModelAlias("gemini-4-neon")).toBe("gemini-4-neon-high");
+		expect(resolveModelAlias("gemini-4-neon", "minimal")).toBe(
+			"gemini-4-neon-low",
+		);
+		expect(resolveModelAlias("gemini-4-carbon", "xhigh")).toBe(
+			"gemini-4-carbon-high",
+		);
+	});
+
 	test("leaves every other model alone", () => {
 		for (const id of [
 			"gemini-3.8-flash-tiered",
 			"claude-opus-5-5-medium",
 			"gemini-3.1-pro-low",
+			"gemini-4-neon-medium",
+			"gemini-4-hydrogen-tiered-high",
 		]) {
-			expect(resolveModelAlias(id)).toBe(id);
+			expect(resolveModelAlias(id, "low")).toBe(id);
 		}
 	});
 });
@@ -50,6 +83,17 @@ describe("rewriteModelAliasInUrl", () => {
 			),
 		).toBe(
 			"https://generativelanguage.googleapis.com/v1beta/models/gemini-4-argon-medium:streamGenerateContent?alt=sse",
+		);
+	});
+
+	test("tiers a bare Gemini 4 id in the URL by the given level", () => {
+		expect(
+			rewriteModelAliasInUrl(
+				"https://generativelanguage.googleapis.com/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse",
+				"medium",
+			),
+		).toBe(
+			"https://generativelanguage.googleapis.com/v1beta/models/gemini-4-neon-medium:streamGenerateContent?alt=sse",
 		);
 	});
 
@@ -242,6 +286,31 @@ describe("requestedThinkingLevel", () => {
 				}),
 			),
 		).toBeUndefined();
+	});
+});
+
+describe("rawThinkingLevel", () => {
+	test("keeps levels only some models serve", () => {
+		expect(
+			rawThinkingLevel(
+				JSON.stringify({
+					generationConfig: { thinkingConfig: { thinkingLevel: "XHIGH" } },
+				}),
+			),
+		).toBe("xhigh");
+		expect(
+			requestedThinkingLevel(
+				JSON.stringify({
+					generationConfig: { thinkingConfig: { thinkingLevel: "xhigh" } },
+				}),
+			),
+		).toBeUndefined();
+	});
+
+	test("ignores bodies without a level", () => {
+		expect(rawThinkingLevel(undefined)).toBeUndefined();
+		expect(rawThinkingLevel("not json")).toBeUndefined();
+		expect(rawThinkingLevel("{}")).toBeUndefined();
 	});
 });
 

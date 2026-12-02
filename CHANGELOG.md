@@ -8,6 +8,19 @@ reconstructed from the commit history when this file was created; dates are the 
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-02
+
+### Fixed
+
+- The Google model ids opencode lists but the Antigravity backend does not serve no longer fail
+  with 404 ("Requested entity was not found"):
+  - `gemini-4-neon`, `gemini-4-hydrogen` and `gemini-4-carbon` are sent under their tiered ids,
+    with the tier taken from the requested thinking level (`minimal` → `low`; no level, or one the
+    family is not served at, → `high`);
+  - `gemini-flash-latest` is sent as `gemini-3.8-flash` (and so under its tiered alias),
+    `gemini-flash-lite-latest` as `gemini-3.5-flash-lite`, and `gemini-pro-latest` as
+    `gemini-4-hydrogen-tiered-xhigh`, following the backend's catalog.
+
 ## [0.4.4] - 2026-12-02
 
 ### Fixed
@@ -139,7 +152,8 @@ reconstructed from the commit history when this file was created; dates are the 
 - MIT license with third-party attribution to `opencode-antigravity-auth`.
 - CI on every push and pull request, and npm publishing with provenance on version tags.
 
-[Unreleased]: https://github.com/raultov/opencode-antigravity-v2/compare/v0.4.4...HEAD
+[Unreleased]: https://github.com/raultov/opencode-antigravity-v2/compare/v0.4.5...HEAD
+[0.4.5]: https://github.com/raultov/opencode-antigravity-v2/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/raultov/opencode-antigravity-v2/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/raultov/opencode-antigravity-v2/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/raultov/opencode-antigravity-v2/compare/v0.4.1...v0.4.2
