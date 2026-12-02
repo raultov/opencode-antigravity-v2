@@ -223,7 +223,7 @@ describe("buildManagedRequest", () => {
 		);
 	});
 
-	test("sends versioned Gemini 3 flash under the tier of its thinking level", async () => {
+	test("sends versioned Gemini 3 flash under its tiered alias at its thinking level", async () => {
 		const d = deps({
 			prepare: (() => ({
 				request:
@@ -248,23 +248,32 @@ describe("buildManagedRequest", () => {
 		);
 		const built = await buildManagedRequest(request, d, SETTINGS);
 		const body = JSON.parse((await built?.request.text()) ?? "{}");
-		expect(body.model).toBe("gemini-3.8-flash-medium");
-		expect(built?.meta.effectiveModel).toBe("gemini-3.8-flash-medium");
+		expect(body.model).toBe("gemini-3.8-flash-tiered");
+		expect(body.request.generationConfig.thinkingConfig.thinkingLevel).toBe(
+			"medium",
+		);
+		expect(built?.meta.effectiveModel).toBe("gemini-3.8-flash-tiered");
 	});
 
 	test("tiers versioned Gemini 3 flash through the real request preparation", async () => {
 		const d = deps({ prepare: prepareAntigravityRequest });
-		const cases: Array<[string, unknown, string]> = [
-			["gemini-3.8-flash", undefined, "gemini-3.8-flash-low"],
+		const cases: Array<[string, unknown, string, string | undefined]> = [
+			["gemini-3.8-flash", undefined, "gemini-3.8-flash-tiered", "low"],
 			[
 				"gemini-3.8-flash",
 				{ thinkingConfig: { thinkingLevel: "high" } },
-				"gemini-3.8-flash-high",
+				"gemini-3.8-flash-tiered",
+				"high",
 			],
-			["gemini-3.8-flash-medium", undefined, "gemini-3.8-flash-medium"],
-			["gemini-3-flash", undefined, "gemini-3-flash"],
+			[
+				"gemini-3.8-flash-medium",
+				undefined,
+				"gemini-3.8-flash-tiered",
+				"medium",
+			],
+			["gemini-3-flash", undefined, "gemini-3-flash", "low"],
 		];
-		for (const [model, generationConfig, expected] of cases) {
+		for (const [model, generationConfig, expected, level] of cases) {
 			const request = new Request(
 				`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent`,
 				{
@@ -278,6 +287,9 @@ describe("buildManagedRequest", () => {
 			const built = await buildManagedRequest(request, d, SETTINGS);
 			const body = JSON.parse((await built?.request.text()) ?? "{}");
 			expect(body.model).toBe(expected);
+			expect(body.request.generationConfig?.thinkingConfig?.thinkingLevel).toBe(
+				level,
+			);
 		}
 	});
 

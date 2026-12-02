@@ -148,6 +148,29 @@ tier and fills in `low`, so a client asking for `high` silently runs cheap. The
 catalog also shows `gemini-3.6-flash-*` and `gemini-3.1-pro-*` are gone: every
 id variant of them answers 404, so a config advertising them cannot work.
 
+**Update (2026-12-02):** the fixed tiers are gone too. `fetchAvailableModels` lists
+only `gemini-3.8-flash-tiered` (`tieredModelIds.flash` is
+`["gemini-4-hydrogen-tiered-high","gemini-3.8-flash-tiered"]`), and on both daily
+hosts:
+
+```
+model: "gemini-3.8-flash"        → 404 NOT_FOUND
+model: "gemini-3.8-flash-low"    → 404 NOT_FOUND
+model: "gemini-3.8-flash-medium" → 404 NOT_FOUND
+model: "gemini-3.8-flash-high"   → 404 NOT_FOUND
+model: "gemini-3.8-flash-tiered" → 200 (thinkingLevel low|medium|high or none;
+                                   minimal → 400 "Thinking level MINIMAL is not
+                                   supported for this model")
+```
+
+Every `gemini-4-argon-*` id answers 404 as well; the catalog lists
+`gemini-4-hydrogen-*`, `gemini-4-neon-*` and `gemini-4-carbon-*` instead, with
+`gemini-4-neon-high` as `defaultAgentModelId`.
+
+**Proposed fix (done in the V2 adapter):** send any versioned flash id, bare or
+fixed-tier, as `-tiered` with the pinned tier or requested level as
+`thinkingLevel`, mapping `minimal` to `low`.
+
 ## 6. Some system prompts are refused with a 429 that names no wait
 
 Requests to `daily-cloudcode-pa.sandbox.googleapis.com` whose `systemInstruction` contains the

@@ -25,12 +25,17 @@ const MODEL_ALIASES: Record<string, string> = {
 };
 
 /**
- * Gemini 3 flash models with a minor version (`gemini-3.8-flash`). Unlike
- * `gemini-3-flash`, which the backend serves under its bare id plus a
- * `thinkingLevel`, these are only served under a tiered id; the bare one
- * answers 404.
+ * Gemini 3 flash models with a minor version, bare or pinned to a tier
+ * (`gemini-3.8-flash`, `gemini-3.8-flash-high`). Unlike `gemini-3-flash`, which
+ * the backend serves under its bare id plus a `thinkingLevel`, these are only
+ * served under their tiered alias (`gemini-3.8-flash-tiered`); since
+ * 2026-12-01 both the bare and the fixed-tier ids answer 404.
  */
-const VERSIONED_GEMINI_3_FLASH = /^gemini-3\.\d+-flash$/i;
+const VERSIONED_GEMINI_3_FLASH =
+	/^(gemini-3\.\d+-flash)(?:-(minimal|low|medium|high))?$/i;
+
+/** The tiered alias of a versioned Gemini 3 flash model. */
+const TIERED_GEMINI_3_FLASH = /^gemini-3\.\d+-flash-tiered$/i;
 
 /** A model id that pins its own thinking tier (`…-flash-high`). */
 const FIXED_TIER = /-(?:minimal|low|medium|high)$/i;
@@ -38,7 +43,7 @@ const FIXED_TIER = /-(?:minimal|low|medium|high)$/i;
 /** Thinking levels the backend accepts. */
 const THINKING_LEVELS = new Set(["minimal", "low", "medium", "high"]);
 
-/** Tier suffixes the backend serves for versioned Gemini 3 flash models. */
+/** Levels the tiered flash alias accepts; it answers 400 to `minimal`. */
 const FLASH_TIERS = new Set(["low", "medium", "high"]);
 
 /** Prefix the backend recognises as the Antigravity CLI client. */
@@ -66,19 +71,28 @@ export function rewriteModelAliasInUrl(urlString: string): string {
 }
 
 /**
- * Maps a versioned Gemini 3 flash id onto the tiered id the backend serves,
- * picking the tier from the thinking level the request carries. Levels the
- * backend has no tier for (`minimal`, or none at all) fall back to `low`, the
- * upstream default for Gemini 3. Every other model passes through unchanged.
+ * Maps a versioned Gemini 3 flash id, bare or pinned to a tier, onto the
+ * tiered alias the backend serves (`gemini-3.8-flash-high` →
+ * `gemini-3.8-flash-tiered`). Every other model passes through unchanged.
  */
-export function tierVersionedFlashModel(
+export function tierVersionedFlashModel(model: string): string {
+	const match = model.match(VERSIONED_GEMINI_3_FLASH);
+	return match ? `${match[1]}-tiered` : model;
+}
+
+/**
+ * The thinking level a versioned flash request should run at on the tiered
+ * alias: the tier the id pins, else the caller's level. `minimal`, which the
+ * alias refuses, becomes `low`.
+ */
+function tieredFlashLevel(
 	model: string,
-	thinkingLevel: unknown,
-): string {
-	if (!VERSIONED_GEMINI_3_FLASH.test(model)) return model;
-	const level =
-		typeof thinkingLevel === "string" ? thinkingLevel.toLowerCase() : "";
-	return `${model}-${FLASH_TIERS.has(level) ? level : "low"}`;
+	level: string | undefined,
+): string | undefined {
+	const pinned = model.match(VERSIONED_GEMINI_3_FLASH)?.[2]?.toLowerCase();
+	const chosen = pinned ?? level;
+	if (chosen === undefined) return undefined;
+	return FLASH_TIERS.has(chosen) ? chosen : "low";
 }
 
 /**
@@ -140,12 +154,13 @@ export function requestedThinkingLevel(
  * - Gemini 3 ids without a tier (`gemini-3-flash`, and versioned families sent
  *   under their bare id) get a default level of `low`, which silently
  *   downgrades a caller that asked for `high`. The caller's level is put back.
- * - A versioned family sent bare (`gemini-3.8-flash`) is not served at all, so
- *   the tier the level implies is appended (`gemini-3.8-flash-high`).
+ * - A versioned flash id, bare or pinned to a tier (`gemini-3.8-flash`,
+ *   `gemini-3.8-flash-high`), is not served at all, so it is sent under its
+ *   tiered alias (`gemini-3.8-flash-tiered`) at the level the pinned tier or
+ *   the caller names. The alias refuses `minimal`, so that becomes `low`.
  *
- * The `…-flash-tiered` alias is left as it is: it is the id that reads the
- * level, which is exactly what the restore above makes visible. Ids carrying a
- * fixed tier keep both their id and the level that tier implies.
+ * Other ids carrying a fixed tier keep both their id and the level that tier
+ * implies.
  *
  * Returns the serialized body and the model it sends, or undefined when
  * nothing changed or the body is not a wrapped request.
@@ -178,11 +193,11 @@ export function applyThinkingTier(
 	const preparedLevel = isObject(thinking)
 		? normalizeThinkingLevel(thinking.thinkingLevel ?? thinking.thinking_level)
 		: undefined;
-	const level = normalizeThinkingLevel(requestedLevel) ?? preparedLevel;
+	let level = normalizeThinkingLevel(requestedLevel) ?? preparedLevel;
 
-	let nextModel = model;
-	if (VERSIONED_GEMINI_3_FLASH.test(model)) {
-		nextModel = tierVersionedFlashModel(model, level);
+	const nextModel = tierVersionedFlashModel(model);
+	if (TIERED_GEMINI_3_FLASH.test(nextModel)) {
+		level = tieredFlashLevel(model, level);
 	}
 	// A fixed-tier id already carries its level; anything else gets whatever the
 	// caller asked for, because preparation filled in the id's default.

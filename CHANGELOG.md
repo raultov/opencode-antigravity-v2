@@ -8,6 +8,21 @@ reconstructed from the commit history when this file was created; dates are the 
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-02
+
+### Fixed
+
+- Versioned Gemini 3 flash models work again. Since 2026-12-01 the backend serves
+  `gemini-3.8-flash` only under its tiered alias (`gemini-3.8-flash-tiered`): the fixed tiers
+  (`gemini-3.8-flash-low|medium|high`) the adapter sent since 0.3.1 now answer 404, like the bare
+  id. Bare and fixed-tier versioned ids are now sent under the alias, at the pinned tier or the
+  requested thinking level; `minimal`, which the alias refuses with a 400, becomes `low`. V2 only.
+
+### Changed
+
+- The README notes that Gemini 4 Argon is no longer in the backend's catalog (every Argon id
+  answers 404).
+
 ## [0.4.3] - 2026-11-28
 
 ### Fixed
@@ -124,7 +139,8 @@ reconstructed from the commit history when this file was created; dates are the 
 - MIT license with third-party attribution to `opencode-antigravity-auth`.
 - CI on every push and pull request, and npm publishing with provenance on version tags.
 
-[Unreleased]: https://github.com/raultov/opencode-antigravity-v2/compare/v0.4.3...HEAD
+[Unreleased]: https://github.com/raultov/opencode-antigravity-v2/compare/v0.4.4...HEAD
+[0.4.4]: https://github.com/raultov/opencode-antigravity-v2/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/raultov/opencode-antigravity-v2/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/raultov/opencode-antigravity-v2/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/raultov/opencode-antigravity-v2/compare/v0.4.0...v0.4.1

@@ -70,33 +70,27 @@ describe("rewriteModelAliasInUrl", () => {
 });
 
 describe("tierVersionedFlashModel", () => {
-	test("tiers a versioned flash id by its thinking level", () => {
-		expect(tierVersionedFlashModel("gemini-3.8-flash", "high")).toBe(
+	test("sends a versioned flash id under its tiered alias", () => {
+		for (const id of [
+			"gemini-3.8-flash",
+			"gemini-3.8-flash-low",
+			"gemini-3.8-flash-MEDIUM",
 			"gemini-3.8-flash-high",
-		);
-		expect(tierVersionedFlashModel("gemini-3.8-flash", "MEDIUM")).toBe(
-			"gemini-3.8-flash-medium",
-		);
-	});
-
-	test("falls back to low when the level has no tier", () => {
-		expect(tierVersionedFlashModel("gemini-3.8-flash", undefined)).toBe(
-			"gemini-3.8-flash-low",
-		);
-		expect(tierVersionedFlashModel("gemini-3.8-flash", "minimal")).toBe(
-			"gemini-3.8-flash-low",
-		);
+		]) {
+			expect(tierVersionedFlashModel(id)).toBe("gemini-3.8-flash-tiered");
+		}
 	});
 
 	test("leaves every other model alone", () => {
 		for (const id of [
 			"gemini-3-flash",
-			"gemini-3.8-flash-medium",
+			"gemini-3.8-flash-tiered",
 			"gemini-3.8-flash-preview",
+			"gemini-3.5-flash-lite",
 			"gemini-3.1-pro-low",
-			"gemini-4-argon-medium",
+			"gemini-4-hydrogen-tiered-high",
 		]) {
-			expect(tierVersionedFlashModel(id, "high")).toBe(id);
+			expect(tierVersionedFlashModel(id)).toBe(id);
 		}
 	});
 });
@@ -114,12 +108,36 @@ describe("applyThinkingTier", () => {
 
 	test("rewrites only the model of a bare versioned flash id", () => {
 		const tiered = applyThinkingTier(wrapped("gemini-3.8-flash", "high"));
-		expect(tiered?.model).toBe("gemini-3.8-flash-high");
+		expect(tiered?.model).toBe("gemini-3.8-flash-tiered");
 		const body = JSON.parse(tiered?.body ?? "{}");
-		expect(body.model).toBe("gemini-3.8-flash-high");
+		expect(body.model).toBe("gemini-3.8-flash-tiered");
 		expect(body.project).toBe("p");
 		expect(body.request.generationConfig.thinkingConfig.thinkingLevel).toBe(
 			"high",
+		);
+	});
+
+	test("runs a fixed-tier versioned flash id on the alias at its tier", () => {
+		const tiered = applyThinkingTier(
+			wrapped("gemini-3.8-flash-high", "low"),
+			"medium",
+		);
+		expect(tiered?.model).toBe("gemini-3.8-flash-tiered");
+		const body = JSON.parse(tiered?.body ?? "{}");
+		expect(body.request.generationConfig.thinkingConfig.thinkingLevel).toBe(
+			"high",
+		);
+	});
+
+	test("runs the alias at low when the caller asks for minimal", () => {
+		const tiered = applyThinkingTier(
+			wrapped("gemini-3.8-flash-tiered", "high"),
+			"minimal",
+		);
+		const body = JSON.parse(tiered?.body ?? "{}");
+		expect(body.model).toBe("gemini-3.8-flash-tiered");
+		expect(body.request.generationConfig.thinkingConfig.thinkingLevel).toBe(
+			"low",
 		);
 	});
 
@@ -157,10 +175,7 @@ describe("applyThinkingTier", () => {
 		expect(body.request.generationConfig.maxOutputTokens).toBe(65536);
 	});
 
-	test("leaves a fixed-tier id alone", () => {
-		expect(
-			applyThinkingTier(wrapped("gemini-3.8-flash-high", "high"), "high"),
-		).toBe(undefined);
+	test("leaves other fixed-tier ids alone", () => {
 		expect(
 			applyThinkingTier(wrapped("gemini-4-argon-low", "low"), "high"),
 		).toBe(undefined);

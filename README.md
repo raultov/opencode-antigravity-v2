@@ -87,6 +87,10 @@ These apply to the V2 adapter.
 
 ## Gemini 4 Argon
 
+> Since 2026-12-01 Argon is no longer in the backend's catalog: every Argon id answers 404. The
+> catalog now lists Gemini 4 Hydrogen, Neon and Carbon instead. The handling below is kept for
+> accounts or backends that still serve it.
+
 Gemini 4 Argon is reachable only under two conditions, both handled here:
 
 1. **Client identity.** The Code Assist backend serves Argon only to the
@@ -108,19 +112,17 @@ separate from the main Gemini quota on Pro plans, as reported by `agy`.
 
 ## Gemini 3.x Flash
 
-Versioned Gemini 3 flash models (`gemini-3.8-flash`) are not served under their bare id: it
-answers 404. They are served under two kinds of tiered ids:
+Versioned Gemini 3 flash models (`gemini-3.8-flash`) are served only under their tiered alias,
+`gemini-3.8-flash-tiered`, which takes the tier from the request's `thinkingLevel` (`low`,
+`medium` or `high`; it answers 400 to `minimal`). The bare id answers 404, and since 2026-12-01
+so do the fixed tiers (`gemini-3.8-flash-low|medium|high`) that used to be served beside it.
 
-- **Fixed tiers** (`gemini-3.8-flash-low|medium|high`), where the id pins the tier.
-- **The tiered alias** (`gemini-3.8-flash-tiered`), which takes the tier from the request's
-  `thinkingLevel` and is how one model entry can offer low, medium and high variants.
-
-The upstream resolver strips the tier off every Gemini 3 flash id and fills in its own default
-level (`low`), which silently downgrades a caller that asked for `high`. On V2 the adapter puts
-the level the caller asked for back after request preparation, and restores the tier of a bare
-id from it (`gemini-3.8-flash` + `high` → `gemini-3.8-flash-high`). The alias keeps its id: it
-is the id that reads the level. The older `gemini-3-flash` is the opposite case — bare id plus
-`thinkingLevel` — and gets the same level restoration.
+The upstream resolver fills in its own default level (`low`) for Gemini 3 ids, which silently
+downgrades a caller that asked for `high`. On V2 the adapter puts the level the caller asked for
+back after request preparation, and sends a bare or fixed-tier versioned id under the alias at
+that level (`gemini-3.8-flash` + `high`, or `gemini-3.8-flash-high` → `gemini-3.8-flash-tiered`
+at `high`); `minimal` becomes `low`. The older `gemini-3-flash` is the opposite case — bare id
+plus `thinkingLevel` — and gets the same level restoration.
 
 This fix is V2 only: on V1 the upstream fetch prepares and sends the request itself, so there
 is nothing to rewrite on the way out.
