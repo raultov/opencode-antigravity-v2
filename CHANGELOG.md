@@ -8,6 +8,22 @@ reconstructed from the commit history when this file was created; dates are the 
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-15
+
+### Fixed
+
+- Every Antigravity request failed with a bare `Provider request failed with HTTP 403` since
+  2026-12-14: the daily sandbox host (`daily-cloudcode-pa.sandbox.googleapis.com`) now answers
+  every call with an "ÜberProxy: Error 403" HTML page. Requests are generated on
+  `daily-cloudcode-pa.googleapis.com` (the host agy uses), with `cloudcode-pa.googleapis.com` as
+  the fallback; the sandbox hosts are no longer used.
+
+### Documentation
+
+- opencode 2.4.5 and later send Gemini through the Interactions API, which the adapter does not
+  translate (`403 ACCESS_TOKEN_SCOPE_INSUFFICIENT`). The README shows the `providers.google.package`
+  setting that puts them back on `:streamGenerateContent`.
+
 ## [0.4.5] - 2026-12-02
 
 ### Fixed
@@ -152,7 +168,8 @@ reconstructed from the commit history when this file was created; dates are the 
 - MIT license with third-party attribution to `opencode-antigravity-auth`.
 - CI on every push and pull request, and npm publishing with provenance on version tags.
 
-[Unreleased]: https://github.com/raultov/opencode-antigravity-v2/compare/v0.4.5...HEAD
+[Unreleased]: https://github.com/raultov/opencode-antigravity-v2/compare/v0.4.6...HEAD
+[0.4.6]: https://github.com/raultov/opencode-antigravity-v2/compare/v0.4.5...v0.4.6
 [0.4.5]: https://github.com/raultov/opencode-antigravity-v2/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/raultov/opencode-antigravity-v2/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/raultov/opencode-antigravity-v2/compare/v0.4.2...v0.4.3

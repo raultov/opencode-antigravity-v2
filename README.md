@@ -39,6 +39,30 @@ Replace the `opencode-antigravity-auth` entry in `~/.config/opencode/opencode.js
 }
 ```
 
+On opencode 2.4.5 and later, also set the `google` provider's package, and repeat it for every
+Google model you declare yourself in the config (here, one declared under `provider.google.models`):
+
+```jsonc
+{
+  "providers": {
+    "google": {
+      "package": "@opencode/ai/providers/google",
+      "models": {
+        "antigravity-gemini-3.8-flash-medium": { "package": "@opencode/ai/providers/google" }
+      }
+    }
+  }
+}
+```
+
+Since 2.4.5 the built-in `google` provider sends Gemini models through the Interactions API
+(`POST /v1beta/interactions`), which this adapter does not translate. The request then reaches
+`generativelanguage.googleapis.com` with the Antigravity token and fails with
+`403 ACCESS_TOKEN_SCOPE_INSUFFICIENT`. The `package` setting puts the provider back on
+`:streamGenerateContent`, which the adapter rewrites. With only the provider-level setting, models
+declared in the config answer `Model unavailable`; without the model-level one they stay on the
+Interactions API.
+
 ### opencode V1
 
 ```jsonc
@@ -159,6 +183,15 @@ The adapter moves the schema onto `parameters` and runs the upstream's
 unsupported keywords are turned into hints the proto accepts) before preparation. A request
 that already carries `parameters` is left untouched, and each repaired body is logged at debug
 level.
+
+## Backend host
+
+Since December 2026 the daily sandbox host the upstream plugin generates on
+(`daily-cloudcode-pa.sandbox.googleapis.com`, and its autopush sibling) answers every call with an
+"ÜberProxy: Error 403" HTML page, which opencode shows as a bare
+`Provider request failed with HTTP 403`. The adapter generates on
+`daily-cloudcode-pa.googleapis.com`, the host agy uses, and falls back to
+`cloudcode-pa.googleapis.com` on capacity errors. See `UPSTREAM.md` §8.
 
 ## Rate limits
 

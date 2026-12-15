@@ -583,6 +583,36 @@ describe("buildManagedRequest", () => {
 			endpointFor("gemini-cli", 0),
 		);
 	});
+
+	test("generates on the daily host without .sandbox, then production", () => {
+		expect(endpointFor("antigravity", 0)).toBe(
+			"https://daily-cloudcode-pa.googleapis.com",
+		);
+		expect(endpointFor("antigravity", 1)).toBe(
+			"https://cloudcode-pa.googleapis.com",
+		);
+		expect(endpointFor("antigravity", 2)).toBe(
+			"https://cloudcode-pa.googleapis.com",
+		);
+		for (let i = 0; i < 3; i++) {
+			expect(endpointFor("antigravity", i)).not.toContain("sandbox");
+		}
+	});
+
+	test("prepares the first request against the daily host", async () => {
+		const d = deps();
+		const built = await buildManagedRequest(
+			new Request(URL, { method: "POST", body: "{}" }),
+			d,
+			SETTINGS,
+		);
+		expect(d.prepared[0]?.[4]).toBe(
+			"https://daily-cloudcode-pa.googleapis.com",
+		);
+		expect(built?.meta.endpoint).toBe(
+			"https://daily-cloudcode-pa.googleapis.com",
+		);
+	});
 });
 
 describe("settingsFrom", () => {

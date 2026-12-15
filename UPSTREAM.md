@@ -125,8 +125,9 @@ POST /v1internal:generateContent
 `fetchAvailableModels` still reports `quotaInfo.remainingFraction` ≈ 1 for the
 same model, so this is a concurrency/rate limit, not quota exhaustion. The
 platform endpoint (`cloudcode-pa.googleapis.com`) answers 429 for every model on
-an account whose quota lives on the daily sandbox host, which is why the
-fallback chain has to stay on `daily-cloudcode-pa.sandbox.googleapis.com` first.
+an account whose quota lives on the daily host, which is why the fallback
+chain has to start on the daily host (the `.sandbox` one until December 2026,
+`daily-cloudcode-pa.googleapis.com` since; see §8).
 
 **Proposed fix (done in this adapter):** read `RetryInfo.retryDelay`, then the
 `ErrorInfo` `quotaResetDelay`, then `Retry-After`, and retry after that.
@@ -242,6 +243,28 @@ following Gemini request gets this 403 instead of the quota error and its reset 
 adapter only falls back when it is `true`; otherwise it fails with the reset time. The V1
 entrypoint runs the upstream fetch unchanged and still falls back.
 
+## 8. The daily sandbox host is closed
+
+Since December 2026 (first failures seen on 2026-12-14),
+`daily-cloudcode-pa.sandbox.googleapis.com` answers every call (`loadCodeAssist`,
+`fetchAvailableModels`, `generateContent`) with an HTML page titled "ÜberProxy: Error 403",
+whatever the account, token or model. opencode can only show it as a bare
+`Provider request failed with HTTP 403`. The upstream `ANTIGRAVITY_ENDPOINT_FALLBACKS` starts
+with that host, followed by `autopush-cloudcode-pa.sandbox.googleapis.com`.
+
+Checked on 2026-12-15 with two accounts (a fresh access token, same OAuth client):
+
+| Host | `loadCodeAssist` | `fetchAvailableModels` | `generateContent` |
+|---|---|---|---|
+| `daily-cloudcode-pa.sandbox.googleapis.com` | 403 HTML | 403 HTML | 403 HTML |
+| `daily-cloudcode-pa.googleapis.com` (agy's host) | 200 | 200, 14 models | 200 |
+| `cloudcode-pa.googleapis.com` | 200 | 200 | 429 (capacity) |
+
+**Proposed fix (done in the V2 adapter):** generate on `daily-cloudcode-pa.googleapis.com` and fall
+back to `cloudcode-pa.googleapis.com`. Project discovery (`ANTIGRAVITY_LOAD_ENDPOINTS`, production
+first) still works and is unchanged. The V1 entrypoint runs the upstream fetch and still uses the
+sandbox hosts.
+
 ## Not a factor
 
 Verified not to matter for Argon access, so no change is needed for them:
@@ -253,7 +276,8 @@ Verified not to matter for Argon access, so no change is needed for them:
   correctness and for the `paidTier`/quota view, but it does not gate Argon.
 - **Endpoint host.** `daily-cloudcode-pa.sandbox.googleapis.com`,
   `daily-cloudcode-pa.googleapis.com` and `cloudcode-pa.googleapis.com` all
-  serve Argon once the identity and model id are right.
+  served Argon once the identity and model id were right (the sandbox host is
+  closed since December 2026, §8).
 
 ## Reproduction
 
@@ -267,7 +291,7 @@ curl -s -X POST "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvail
   -H "User-Agent: antigravity/cli/1.4.2" -d '{"project":"aicode-consumers"}'
 
 # Generation:
-curl -s -X POST "https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:streamGenerateContent?alt=sse" \
+curl -s -X POST "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse" \
   -H "Authorization: Bearer $AT" -H "Content-Type: application/json" \
   -H "User-Agent: antigravity/cli/1.4.2" \
   -d '{"project":"aicode-consumers","requestId":"t","model":"gemini-4-argon-medium",

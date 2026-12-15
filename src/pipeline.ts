@@ -18,7 +18,7 @@ import {
 import { rewriteRefusedSystemText } from "./prompt.js";
 import { repairToolSchemas } from "./tools.js";
 import {
-	ANTIGRAVITY_ENDPOINT_FALLBACKS,
+	ANTIGRAVITY_ENDPOINT_PROD,
 	type AntigravityConfig,
 	accessTokenExpired,
 	extractModelFromUrl,
@@ -166,13 +166,24 @@ export type ManagedRequestMeta = {
 
 export type PipelineResult = { request: Request; meta: ManagedRequestMeta };
 
+/**
+ * Hosts Antigravity requests are generated on, in fallback order. The upstream
+ * list starts with the daily and autopush sandbox hosts, which since December
+ * 2026 answer every call with an ÜberProxy 403 HTML page. The daily host
+ * without `.sandbox` (the one agy uses) serves the same models and quota.
+ */
+export const ANTIGRAVITY_GENERATION_ENDPOINTS: readonly string[] = [
+	"https://daily-cloudcode-pa.googleapis.com",
+	ANTIGRAVITY_ENDPOINT_PROD,
+];
+
 /** Endpoint a request spends quota on: CLI quota is production-only. */
 export function endpointFor(
 	headerStyle: HeaderStyle,
 	endpointIndex: number,
 ): string {
 	if (headerStyle === "gemini-cli") return GEMINI_CLI_ENDPOINT;
-	return ANTIGRAVITY_ENDPOINT_FALLBACKS[endpointIndex] ?? GEMINI_CLI_ENDPOINT;
+	return ANTIGRAVITY_GENERATION_ENDPOINTS[endpointIndex] ?? GEMINI_CLI_ENDPOINT;
 }
 
 /**

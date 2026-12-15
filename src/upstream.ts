@@ -19,7 +19,6 @@ export {
 	exchangeAntigravity,
 } from "opencode-antigravity-auth/dist/src/antigravity/oauth.js";
 export {
-	ANTIGRAVITY_ENDPOINT_FALLBACKS,
 	ANTIGRAVITY_ENDPOINT_PROD,
 	GEMINI_CLI_ENDPOINT,
 } from "opencode-antigravity-auth/dist/src/constants.js";
